@@ -115,7 +115,12 @@
       <button id="btnNext" class="primary">下一题</button>
     </div>
     <div style="text-align:center;margin-top:10px">
+      <input id="jumpInput" type="number" min="1" inputmode="numeric" placeholder="输入题号" style="width:90px;padding:6px 8px;border:1px solid #d9d9d9;border-radius:6px;font-size:14px">
+      <button class="linkbtn" id="btnJump">跳到该题</button>
+    </div>
+    <div style="text-align:center;margin-top:10px">
       <button class="linkbtn danger hidden" id="btnClearWrong">清空错题本</button>
+      <button class="linkbtn danger" id="btnResetAll">重置全部进度</button>
     </div>
   </section>
 
@@ -342,6 +347,8 @@ function renderPractice() {
   empty.classList.add("hidden");
   const q = QUESTIONS[order[pos]];
   $("qProgress").textContent = "第 " + (pos + 1) + " / " + order.length + " 题";
+  const ji = $("jumpInput");
+  if (ji) { ji.max = order.length; ji.placeholder = "1-" + order.length; }
   $("qBadge").textContent = TYPE_LABEL[q.type] || "";
   if (mode === "featured") {
     $("qBadge").textContent += " · 精灵核心";
@@ -432,12 +439,28 @@ $("btnPeek").addEventListener("click", () => {
 
 $("btnPrev").addEventListener("click", () => { if (pos > 0) { pos--; renderPractice(); } });
 $("btnNext").addEventListener("click", () => { if (pos < order.length - 1) { pos++; renderPractice(); } });
+function doJump() {
+  const n = parseInt($("jumpInput").value, 10);
+  if (!n || n < 1 || n > order.length) { alert("请输入 1 到 " + order.length + " 之间的题号"); return; }
+  pos = n - 1;
+  renderPractice();
+}
+$("btnJump").addEventListener("click", doJump);
+$("jumpInput").addEventListener("keydown", (e) => { if (e.key === "Enter") doJump(); });
 $("btnClearWrong").addEventListener("click", () => {
   if (!confirm("确定清空全部错题吗？")) return;
   store.wrong = [];
   saveStore();
   renderStats();
   setMode("wrong");
+});
+
+$("btnResetAll").addEventListener("click", () => {
+  if (!confirm("确定要重置全部进度吗？已做题数、正确率、错题本、上次模考和断点位置都会清掉，从头开始。")) return;
+  store = { answered: 0, correct: 0, wrong: [], lastExam: null, lastMode: null, lastPos: null, lastOrder: null };
+  saveStore();
+  renderStats();
+  setMode(mode);
 });
 
 document.querySelectorAll("#modeBar .mode-btn").forEach((b) => {
