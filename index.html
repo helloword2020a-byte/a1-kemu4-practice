@@ -90,6 +90,7 @@
     <button class="mode-btn" data-mode="rand">随机练习<small>打乱顺序刷</small></button>
     <button class="mode-btn" data-mode="exam">模拟考试<small>50 题 · 45 分钟</small></button>
     <button class="mode-btn" data-mode="featured">精选练习<small id="featuredCount">精选 1083 道 · 驾考精灵核心</small></button>
+    <button class="mode-btn" data-mode="highfreq">高频题库<small id="highfreqCount">高频 321 道 · 顺序练习</small></button>
     <button class="mode-btn" data-mode="wrong">错题本<small id="wrongCount">做错自动收录</small></button>
   </div>
 
@@ -241,6 +242,11 @@ function buildOrder(m) {
   if (m === "seq") return all;
   if (m === "rand") return shuffle(all);
   if (m === "featured") return featuredList();
+  if (m === "highfreq") {
+    return (typeof HIGHFREQ !== "undefined" && HIGHFREQ.length)
+      ? HIGHFREQ.map(idxById).filter((i) => i >= 0)
+      : all;
+  }
   if (m === "wrong") {
     return store.wrong.map(idxById).filter((i) => i >= 0);
   }
@@ -358,6 +364,9 @@ function renderPractice() {
   $("qBadge").textContent = TYPE_LABEL[q.type] || "";
   if (mode === "featured") {
     $("qBadge").textContent += " · 精灵核心";
+  }
+  if (mode === "highfreq") {
+    $("qBadge").textContent += " · 高频";
   }
   $("qBadge").className = "badge " + (q.type === "judge" ? "judge" : q.type === "multi" ? "multi" : "");
   $("qStem").textContent = q.question;
