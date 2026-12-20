@@ -14,20 +14,20 @@
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { margin: 0; font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; background: #f2f3f5; color: #222; font-size: 16px; line-height: 1.5; }
-  .wrap { max-width: 640px; margin: 0 auto; padding: 6px 12px 32px; }
-  .card { background: #fff; border-radius: 12px; padding: 10px 12px; margin-top: 6px; }
-  header.card { display: flex; align-items: baseline; gap: 6px; padding: 5px 12px; white-space: nowrap; overflow: hidden; }
-  header.card h1 { margin: 0; font-size: 14px; flex: none; }
-  header.card .src { color: #666; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 4px 12px 32px; }
+  .card { background: #fff; border-radius: 12px; padding: 10px 12px; margin-top: 5px; }
+  header.card { display: flex; align-items: baseline; gap: 6px; padding: 3px 12px; white-space: nowrap; overflow: hidden; }
+  header.card h1 { margin: 0; font-size: 13px; flex: none; }
+  header.card .src { color: #666; font-size: 10px; overflow: hidden; text-overflow: ellipsis; }
   header.card .loaded { display: none; }
-  .stats { display: flex; gap: 6px; margin-top: 6px; }
-  .stat { flex: 1; background: #fff; border-radius: 10px; padding: 3px 2px; text-align: center; }
-  .stat b { display: block; font-size: 14px; color: #1677ff; }
+  .stats { display: flex; gap: 6px; margin-top: 5px; }
+  .stat { flex: 1; background: #fff; border-radius: 10px; padding: 2px; text-align: center; }
+  .stat b { display: inline; font-size: 13px; color: #1677ff; }
   .stat span { font-size: 10px; color: #888; }
-  .modes { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-  .mode-btn { flex: 1 1 28%; padding: 5px 2px; border: 1.5px solid #ddd; border-radius: 8px; background: #fff; font-size: 12px; cursor: pointer; }
+  .modes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+  .mode-btn { flex: 1 1 28%; padding: 4px 2px; border: 1.5px solid #ddd; border-radius: 8px; background: #fff; font-size: 12px; cursor: pointer; }
   .mode-btn.active { background: #1677ff; border-color: #1677ff; color: #fff; }
-  .mode-btn small { display: block; font-size: 9px; opacity: .75; white-space: nowrap; }
+  .mode-btn small { display: none; }
   .hidden { display: none !important; }
   .qmeta { display: flex; justify-content: space-between; align-items: center; color: #888; font-size: 13px; }
   .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 12px; color: #fff; background: #1677ff; }
