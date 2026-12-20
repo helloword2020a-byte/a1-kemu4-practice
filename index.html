@@ -120,6 +120,7 @@
     </div>
     <div style="text-align:center;margin-top:10px">
       <button class="linkbtn danger hidden" id="btnClearWrong">清空错题本</button>
+      <button class="linkbtn hidden" id="btnMarkUndone">设为未做</button>
       <button class="linkbtn danger" id="btnResetAll">重置全部进度</button>
     </div>
   </section>
@@ -182,11 +183,12 @@ function loadStore() {
     const s = JSON.parse(localStorage.getItem(LS_KEY) || "{}");
     return { answered: s.answered || 0, correct: s.correct || 0,
              wrong: Array.isArray(s.wrong) ? s.wrong : [],
+             answers: (s.answers && typeof s.answers === "object") ? s.answers : {},
              lastExam: s.lastExam || null,
              lastMode: s.lastMode || null,
              lastPos: typeof s.lastPos === "number" ? s.lastPos : null,
              lastOrder: Array.isArray(s.lastOrder) ? s.lastOrder : null };
-  } catch (e) { return { answered: 0, correct: 0, wrong: [], lastExam: null, lastMode: null, lastPos: null, lastOrder: null }; }
+  } catch (e) { return { answered: 0, correct: 0, wrong: [], answers: {}, lastExam: null, lastMode: null, lastPos: null, lastOrder: null }; }
 }
 function saveStore() { try { localStorage.setItem(LS_KEY, JSON.stringify(store)); } catch (e) {} }
 let store = loadStore();
@@ -372,6 +374,18 @@ function renderPractice() {
     }
     finishPractice(q, checkAnswer(q, i), i);
   }, false);
+  // 已做过的题: 恢复上次选的答案, 保持“已做”状态
+  const savedAns = store.answers ? store.answers[q.id] : undefined;
+  if (savedAns !== undefined) {
+    const savedRes = checkAnswer(q, savedAns);
+    curAnswered = true;
+    paintPracticeOptions(q, savedRes, savedAns);
+    const fb2 = $("qFeedback");
+    fb2.innerHTML = feedbackHtml(q, savedRes);
+    fb2.className = "feedback " + (savedRes.ok ? "ok" : "no");
+    $("btnConfirmMulti").classList.add("hidden");
+  }
+  $("btnMarkUndone").classList.toggle("hidden", savedAns === undefined);
   $("btnPrev").disabled = pos <= 0;
   $("btnNext").disabled = pos >= order.length - 1;
   // 记住本次位置: 下次打开直接回到这道题
@@ -406,6 +420,9 @@ function finishPractice(q, res, pickedIdx) {
   fb.innerHTML = feedbackHtml(q, res);
   fb.className = "feedback " + (res.ok ? "ok" : "no");
   $("btnConfirmMulti").classList.add("hidden");
+  $("btnMarkUndone").classList.remove("hidden");
+  if (!store.answers) store.answers = {};
+  store.answers[q.id] = pickedIdx;
   recordPractice(q, res.ok);
   if (mode === "wrong" && res.ok) {
     // 练对移除后, 当前题已不在错题本: 刷新列表, 停在同一位置
@@ -457,10 +474,29 @@ $("btnClearWrong").addEventListener("click", () => {
 
 $("btnResetAll").addEventListener("click", () => {
   if (!confirm("确定要重置全部进度吗？已做题数、正确率、错题本、上次模考和断点位置都会清掉，从头开始。")) return;
-  store = { answered: 0, correct: 0, wrong: [], lastExam: null, lastMode: null, lastPos: null, lastOrder: null };
+  store = { answered: 0, correct: 0, wrong: [], answers: {}, lastExam: null, lastMode: null, lastPos: null, lastOrder: null };
   saveStore();
   renderStats();
   setMode(mode);
+});
+
+$("btnMarkUndone").addEventListener("click", () => {
+  const q = QUESTIONS[order[pos]];
+  const saved = store.answers ? store.answers[q.id] : undefined;
+  if (saved === undefined) return;
+  const res = checkAnswer(q, saved);
+  delete store.answers[q.id];
+  store.answered = Math.max(0, store.answered - 1);
+  if (res.ok) store.correct = Math.max(0, store.correct - 1);
+  const wi = store.wrong.indexOf(q.id);
+  if (wi >= 0) store.wrong.splice(wi, 1);
+  saveStore();
+  renderStats();
+  if (mode === "wrong") {
+    order = buildOrder("wrong");
+    if (pos >= order.length) pos = Math.max(0, order.length - 1);
+  }
+  renderPractice();
 });
 
 document.querySelectorAll("#modeBar .mode-btn").forEach((b) => {
