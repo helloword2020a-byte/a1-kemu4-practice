@@ -60,6 +60,19 @@
   .cell.done { background: #e6f4ff; border-color: #91caff; }
   .cell.current { outline: 2px solid #1677ff; }
   .cell.wrong { background: #fff1f0; border-color: #ffa39e; }
+  .jump-wrap { position: relative; text-align: center; margin-top: 10px; }
+  .jump-btn { padding: 6px 12px; border: 1px solid #d9d9d9; border-radius: 6px; font-size: 14px; background: #fff; cursor: pointer; }
+  .jump-panel { position: absolute; left: 0; right: 0; top: 100%; margin-top: 6px; background: #fff; border: 1px solid #ddd; border-radius: 12px; padding: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.15); z-index: 20; text-align: left; }
+  .jump-legend { display: flex; gap: 12px; font-size: 12px; color: #888; margin-bottom: 8px; }
+  .jump-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+  .lg-ok { background: #52c41a; }
+  .lg-no { background: #ff4d4f; }
+  .lg-undone { background: #fff; border: 1px solid #ddd; }
+  .jump-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; max-height: 46vh; overflow-y: auto; }
+  .jump-cell { padding: 8px 0; text-align: center; border: 1px solid #ddd; border-radius: 6px; background: #fff; font-size: 13px; cursor: pointer; }
+  .jump-cell.ok { background: #f6ffed; border-color: #52c41a; color: #237804; }
+  .jump-cell.no { background: #fff1f0; border-color: #ff4d4f; color: #cf1322; }
+  .jump-cell.current { outline: 2px solid #1677ff; }
   .result-score { font-size: 44px; font-weight: 800; text-align: center; margin: 8px 0; }
   .result-score.pass { color: #52c41a; }
   .result-score.fail { color: #ff4d4f; }
@@ -116,9 +129,13 @@
       <button id="btnPrev">上一题</button>
       <button id="btnNext" class="primary">下一题</button>
     </div>
-    <div style="text-align:center;margin-top:10px">
-      <label for="jumpSelect" style="font-size:14px;color:#555">选择题目数</label>
-      <select id="jumpSelect" style="padding:6px 8px;border:1px solid #d9d9d9;border-radius:6px;font-size:14px;max-width:130px"></select>
+    <div class="jump-wrap">
+      <span style="font-size:14px;color:#555">选择题目数</span>
+      <button id="jumpBtn" class="jump-btn" type="button">第 1 题 ▾</button>
+      <div id="jumpPanel" class="jump-panel hidden">
+        <div class="jump-legend"><span><i class="lg-ok"></i>已做答对</span><span><i class="lg-no"></i>已做答错</span><span><i class="lg-undone"></i>未做</span></div>
+        <div id="jumpGrid" class="jump-grid"></div>
+      </div>
     </div>
     <div style="text-align:center;margin-top:10px">
       <button class="linkbtn danger hidden" id="btnClearWrong">清空错题本</button>
@@ -479,25 +496,48 @@ $("btnPeek").addEventListener("click", () => {
 
 $("btnPrev").addEventListener("click", () => { if (pos > 0) { pos--; renderPractice(); } });
 $("btnNext").addEventListener("click", () => { if (pos < order.length - 1) { pos++; renderPractice(); } });
+let jumpBuiltFor = "";
 function syncJumpSelect() {
-  const sel = $("jumpSelect");
-  if (!sel || !order.length) return;
-  if (sel.options.length !== order.length) {
-    sel.innerHTML = "";
-    for (let i = 1; i <= order.length; i++) {
-      const o = document.createElement("option");
-      o.value = i;
-      o.textContent = "第 " + i + " 题";
-      sel.appendChild(o);
+  const btn = $("jumpBtn"), panel = $("jumpPanel"), grid = $("jumpGrid");
+  if (!btn || !order.length) return;
+  btn.textContent = "第 " + (pos + 1) + " 题 ▾";
+  // 题目顺序变了才重建格子 (换模式/随机重排); 只换题时只刷颜色, 不重建
+  const key = mode + ":" + order.length + ":" + order.slice(0, 5).join(",") + ":" + order.slice(-5).join(",");
+  if (jumpBuiltFor !== key) {
+    grid.innerHTML = "";
+    for (let i = 0; i < order.length; i++) {
+      const c = document.createElement("div");
+      c.className = "jump-cell";
+      c.textContent = i + 1;
+      c.addEventListener("click", () => {
+        pos = i;
+        panel.classList.add("hidden");
+        renderPractice();
+      });
+      grid.appendChild(c);
     }
+    jumpBuiltFor = key;
   }
-  sel.value = String(pos + 1);
+  // 颜色: 已做答对绿 / 已做答错红 / 未做白; 当前题蓝框
+  const cells = grid.children;
+  for (let i = 0; i < order.length; i++) {
+    const q = QUESTIONS[order[i]];
+    const done = store.answers && store.answers[q.id] !== undefined;
+    const wrong = done && store.wrong.indexOf(q.id) >= 0;
+    cells[i].className = "jump-cell" + (wrong ? " no" : done ? " ok" : "") + (i === pos ? " current" : "");
+  }
+  if (!panel.classList.contains("hidden")) {
+    const cur = cells[pos];
+    if (cur) cur.scrollIntoView({ block: "nearest" });
+  }
 }
-$("jumpSelect").addEventListener("change", () => {
-  const n = parseInt($("jumpSelect").value, 10);
-  if (!n || n < 1 || n > order.length) return;
-  pos = n - 1;
-  renderPractice();
+$("jumpBtn").addEventListener("click", (e) => {
+  e.stopPropagation();
+  $("jumpPanel").classList.toggle("hidden");
+});
+document.addEventListener("click", (e) => {
+  const panel = $("jumpPanel");
+  if (panel && !panel.classList.contains("hidden") && !e.target.closest(".jump-wrap")) panel.classList.add("hidden");
 });
 $("btnClearWrong").addEventListener("click", () => {
   if (!confirm("确定清空全部错题吗？")) return;
