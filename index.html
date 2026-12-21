@@ -58,6 +58,7 @@
   .grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; margin-top: 10px; }
   .cell { padding: 8px 0; text-align: center; border: 1px solid #ddd; border-radius: 6px; background: #fff; font-size: 13px; cursor: pointer; }
   .cell.done { background: #e6f4ff; border-color: #91caff; }
+  .cell.ok { background: #f6ffed; border-color: #52c41a; }
   .cell.current { outline: 2px solid #1677ff; }
   .cell.wrong { background: #fff1f0; border-color: #ffa39e; }
   .jump-wrap { position: relative; text-align: center; margin-top: 10px; }
@@ -162,6 +163,7 @@
     <img class="qimg hidden" id="examImg" alt="题目配图">
     <div id="examOpts"></div>
     <button class="linkbtn hidden" id="btnExamConfirmMulti">确认答案</button>
+    <div class="feedback hidden" id="examFeedback"></div>
     <div class="navrow">
       <button id="btnExamPrev">上一题</button>
       <button id="btnExamNext" class="primary">下一题</button>
@@ -607,7 +609,7 @@ function sampleExam() {
 }
 
 $("btnStartExam").addEventListener("click", () => {
-  exam = { list: sampleExam(), answers: {}, pos: 0, left: 45 * 60, timerId: null };
+  exam = { list: sampleExam(), answers: {}, revealed: {}, pos: 0, left: 45 * 60, timerId: null };
   showOnly("viewExam");
   renderExamGrid();
   renderExamQ();
@@ -621,17 +623,59 @@ $("btnStartExam").addEventListener("click", () => {
   }, 1000);
 });
 
+function judgeExam(i) {
+  // 模考判题: 未作答返回 null; 多选只有点了“确认答案”才判 (选一半不算错)
+  if (!exam || exam.answers[i] === undefined) return null;
+  const q = QUESTIONS[exam.list[i]];
+  if (q.type === "multi" && !exam.revealed[i]) return null;
+  return checkAnswer(q, exam.answers[i]);
+}
+
 function renderExamGrid() {
   const g = $("examGrid");
   g.innerHTML = "";
   exam.list.forEach((_, i) => {
+    const res = judgeExam(i);
     const c = document.createElement("div");
-    c.className = "cell" + (exam.answers[i] !== undefined ? " done" : "") +
+    c.className = "cell" + (res ? (res.ok ? " ok" : " wrong") : exam.answers[i] !== undefined ? " done" : "") +
       (i === exam.pos ? " current" : "");
     c.textContent = i + 1;
     c.addEventListener("click", () => { exam.pos = i; renderExamQ(); renderExamGrid(); });
     g.appendChild(c);
   });
+}
+
+function paintExamOptions(q, res, pickedIdx) {
+  document.querySelectorAll("#examOpts .opt").forEach((b) => {
+    const i = parseInt(b.dataset.i, 10);
+    b.disabled = true;
+    if (q.type === "multi") {
+      const letter = LETTERS[i];
+      if ((q.answer || "").includes(letter)) b.classList.add("correct");
+      else if (pickedIdx.includes(i)) b.classList.add("wrong");
+    } else if (q.type === "judge") {
+      if (q.options[i] === q.answer) b.classList.add("correct");
+      else if (i === pickedIdx) b.classList.add("wrong");
+    } else {
+      if (LETTERS[i] === q.answer) b.classList.add("correct");
+      else if (i === pickedIdx) b.classList.add("wrong");
+    }
+  });
+}
+
+function revealExamQ() {
+  // 答完当场亮答案: 涂绿涂红 + 解析, 亮了就锁死不能改, 不然分数就作弊了
+  const q = QUESTIONS[exam.list[exam.pos]];
+  const saved = exam.answers[exam.pos];
+  if (saved === undefined) return;
+  const res = checkAnswer(q, saved);
+  exam.revealed[exam.pos] = true;
+  paintExamOptions(q, res, saved);
+  const fb = $("examFeedback");
+  fb.innerHTML = feedbackHtml(q, res);
+  fb.className = "feedback " + (res.ok ? "ok" : "no");
+  $("btnExamConfirmMulti").classList.add("hidden");
+  renderExamGrid();
 }
 
 function renderExamQ() {
@@ -645,6 +689,7 @@ function renderExamQ() {
   multiSel = new Set(Array.isArray(saved) ? saved : []);
   $("btnExamConfirmMulti").classList.toggle("hidden", q.type !== "multi");
   optionButtons($("examOpts"), q, (i, btn) => {
+    if (exam.revealed[exam.pos]) return; // 亮过答案就锁死, 不能改
     if (q.type === "multi") {
       if (multiSel.has(i)) { multiSel.delete(i); btn.classList.remove("selected"); }
       else { multiSel.add(i); btn.classList.add("selected"); }
@@ -653,15 +698,24 @@ function renderExamQ() {
       return;
     }
     exam.answers[exam.pos] = i;
-    document.querySelectorAll("#examOpts .opt").forEach((b) => b.classList.remove("selected"));
-    btn.classList.add("selected");
-    renderExamGrid();
+    revealExamQ(); // 单选/判断: 选完当场亮答案
   }, false);
   // 恢复已选状态
   document.querySelectorAll("#examOpts .opt").forEach((b) => {
     const i = parseInt(b.dataset.i, 10);
     if (q.type === "multi" ? multiSel.has(i) : saved === i) b.classList.add("selected");
   });
+  // 回到亮过答案的题: 恢复涂色 + 解析, 保持锁死
+  const fb = $("examFeedback");
+  if (exam.revealed[exam.pos]) {
+    const res = checkAnswer(q, saved);
+    paintExamOptions(q, res, saved);
+    fb.innerHTML = feedbackHtml(q, res);
+    fb.className = "feedback " + (res.ok ? "ok" : "no");
+    $("btnExamConfirmMulti").classList.add("hidden");
+  } else {
+    fb.className = "feedback hidden";
+  }
   $("btnExamPrev").disabled = exam.pos <= 0;
   $("btnExamNext").disabled = exam.pos >= 49;
 }
@@ -669,7 +723,7 @@ function renderExamQ() {
 $("btnExamConfirmMulti").addEventListener("click", () => {
   if (!exam) return;
   exam.answers[exam.pos] = Array.from(multiSel);
-  renderExamGrid();
+  revealExamQ(); // 多选: 点了“确认答案”才亮答案并锁死
 });
 $("btnExamPrev").addEventListener("click", () => { if (exam.pos > 0) { exam.pos--; renderExamQ(); renderExamGrid(); } });
 $("btnExamNext").addEventListener("click", () => { if (exam.pos < 49) { exam.pos++; renderExamQ(); renderExamGrid(); } });
