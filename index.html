@@ -481,12 +481,12 @@ function finishPractice(q, res, pickedIdx) {
     recordPractice(q, res.ok);
   }
   if (res.ok && mode !== "wrong") {
-    // 答对了, 0.8 秒后自动跳到下一题 (错题本除外: 答对后错题会被移除并自动刷新)
+    // 答对了, 0.5 秒后自动跳到下一题 (错题本除外: 答对后错题会被移除并自动刷新)
     if (autoNextTimer) clearTimeout(autoNextTimer);
     autoNextTimer = setTimeout(() => {
       autoNextTimer = null;
       if (pos < order.length - 1) { pos++; renderPractice(); }
-    }, 800);
+    }, 500);
   }
   if (mode === "wrong" && res.ok) {
     // 练对移除后, 当前题已不在错题本: 刷新列表, 停在同一位置
