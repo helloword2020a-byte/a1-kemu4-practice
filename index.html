@@ -637,6 +637,7 @@ function sampleExam() {
 }
 
 $("btnStartExam").addEventListener("click", () => {
+  if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; }
   exam = { list: sampleExam(), answers: {}, revealed: {}, pos: 0, left: 45 * 60, timerId: null };
   showOnly("viewExam");
   renderExamGrid();
@@ -668,7 +669,7 @@ function renderExamGrid() {
     c.className = "cell" + (res ? (res.ok ? " ok" : " wrong") : exam.answers[i] !== undefined ? " done" : "") +
       (i === exam.pos ? " current" : "");
     c.textContent = i + 1;
-    c.addEventListener("click", () => { exam.pos = i; renderExamQ(); renderExamGrid(); });
+    c.addEventListener("click", () => { if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; } exam.pos = i; renderExamQ(); renderExamGrid(); });
     g.appendChild(c);
   });
 }
@@ -704,6 +705,15 @@ function revealExamQ() {
   fb.className = "feedback " + (res.ok ? "ok" : "no");
   $("btnExamConfirmMulti").classList.add("hidden");
   renderExamGrid();
+  if (res.ok && exam.pos < 49) {
+    // 答对了, 0.7 秒后自动跳到下一题 (答错留着看解析, 不自动跳)
+    if (autoNextTimer) clearTimeout(autoNextTimer);
+    autoNextTimer = setTimeout(() => {
+      autoNextTimer = null;
+      if (!exam) return;
+      if (exam.pos < 49) { exam.pos++; renderExamQ(); renderExamGrid(); }
+    }, 700);
+  }
 }
 
 function renderExamQ() {
@@ -753,8 +763,8 @@ $("btnExamConfirmMulti").addEventListener("click", () => {
   exam.answers[exam.pos] = Array.from(multiSel);
   revealExamQ(); // 多选: 点了“确认答案”才亮答案并锁死
 });
-$("btnExamPrev").addEventListener("click", () => { if (exam.pos > 0) { exam.pos--; renderExamQ(); renderExamGrid(); } });
-$("btnExamNext").addEventListener("click", () => { if (exam.pos < 49) { exam.pos++; renderExamQ(); renderExamGrid(); } });
+$("btnExamPrev").addEventListener("click", () => { if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; } if (exam.pos > 0) { exam.pos--; renderExamQ(); renderExamGrid(); } });
+$("btnExamNext").addEventListener("click", () => { if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; } if (exam.pos < 49) { exam.pos++; renderExamQ(); renderExamGrid(); } });
 $("btnExamSubmit").addEventListener("click", () => {
   const unanswered = exam.list.filter((_, i) => exam.answers[i] === undefined).length;
   if (unanswered > 0 && !confirm("还有 " + unanswered + " 道题没做，确定交卷吗？")) return;
@@ -762,6 +772,7 @@ $("btnExamSubmit").addEventListener("click", () => {
 });
 
 function submitExam(auto) {
+  if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; }
   clearInterval(exam.timerId);
   let correct = 0;
   const wrongs = [];
