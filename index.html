@@ -14,7 +14,7 @@
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { margin: 0; font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; background: #f2f3f5; color: #222; font-size: 16px; line-height: 1.5; }
-  .wrap { max-width: 640px; margin: 0 auto; padding: 4px 12px 32px; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 56px 12px 110px; }
   .card { background: #fff; border-radius: 12px; padding: 10px 12px; margin-top: 5px; }
   header.card { display: flex; align-items: baseline; gap: 6px; padding: 3px 12px; white-space: nowrap; overflow: hidden; }
   header.card h1 { margin: 0; font-size: 13px; flex: none; }
@@ -48,6 +48,17 @@
   .feedback .analysis { margin-top: 6px; color: #555; font-size: 14px; }
   .feedback .mnemonic { margin-top: 8px; padding: 8px 10px; background: #fffbe6; border: 1px solid #ffe58f; border-radius: 8px; color: #7a5b00; font-size: 14px; }
   .navrow { display: flex; gap: 10px; margin-top: 14px; }
+  /* 上一题/下一题固定在屏幕最下方, 滑动页面也不动 */
+  .nav-fixed { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 640px; margin-top: 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #eee; box-shadow: 0 -2px 12px rgba(0,0,0,.06); z-index: 10; }
+  /* 左侧抽屉: 标题 + 统计 + 模式按钮收进左侧可隐藏面板 */
+  .drawer-toggle { position: fixed; top: 10px; left: 10px; z-index: 60; width: 40px; height: 40px; border-radius: 10px; border: 1px solid #ddd; background: rgba(255,255,255,.95); font-size: 19px; line-height: 1; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .drawer-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 40; }
+  .drawer { position: fixed; top: 0; left: 0; bottom: 0; width: min(280px, 85vw); z-index: 50; background: #f2f3f5; padding: 60px 12px 20px; overflow-y: auto; box-shadow: 2px 0 16px rgba(0,0,0,.15); transform: translateX(-105%); transition: transform .25s ease; }
+  .drawer.open { transform: none; }
+  .drawer .modes { flex-direction: column; }
+  .drawer .mode-btn { flex: none; width: 100%; padding: 11px 12px; font-size: 14px; text-align: left; }
+  .drawer .stats { display: grid; grid-template-columns: 1fr 1fr; }
+  .drawer .stat { padding: 8px 2px; }
   .navrow button { flex: 1; padding: 13px 0; border-radius: 10px; border: 1.5px solid #ddd; background: #fff; font-size: 16px; cursor: pointer; }
   .navrow button.primary { background: #1677ff; border-color: #1677ff; color: #fff; }
   .navrow button:disabled { opacity: .4; }
@@ -86,6 +97,9 @@
 </head>
 <body>
 <div class="wrap">
+  <button id="btnDrawer" class="drawer-toggle" type="button" aria-label="打开菜单">☰</button>
+  <div id="drawerOverlay" class="drawer-overlay hidden"></div>
+  <nav id="drawer" class="drawer" aria-label="刷题菜单">
   <header class="card">
     <h1>A1 科目四刷题</h1>
     <div class="src">极速数据 A1 科目四 · 2273 道</div>
@@ -107,6 +121,7 @@
     <button class="mode-btn" data-mode="highfreq">高频题库<small id="highfreqCount">高频 321 道</small></button>
     <button class="mode-btn" data-mode="wrong">错题本<small id="wrongCount">做错自动收录</small></button>
   </div>
+  </nav>
 
   <!-- 练习视图: 顺序 / 随机 / 精选 / 错题 共用 -->
   <section class="card hidden" id="viewPractice">
@@ -127,7 +142,7 @@
       </div>
     </div>
     <div class="empty hidden" id="qEmpty">本题库暂无题目</div>
-    <div class="navrow">
+    <div class="navrow nav-fixed">
       <button id="btnPrev">上一题</button>
       <button id="btnNext" class="primary">下一题</button>
     </div>
@@ -164,7 +179,7 @@
     <div id="examOpts"></div>
     <button class="linkbtn hidden" id="btnExamConfirmMulti">确认答案</button>
     <div class="feedback hidden" id="examFeedback"></div>
-    <div class="navrow">
+    <div class="navrow nav-fixed">
       <button id="btnExamPrev">上一题</button>
       <button id="btnExamNext" class="primary">下一题</button>
     </div>
@@ -520,6 +535,32 @@ $("btnPeek").addEventListener("click", () => {
 
 $("btnPrev").addEventListener("click", () => { if (pos > 0) { pos--; renderPractice(); } });
 $("btnNext").addEventListener("click", () => { if (pos < order.length - 1) { pos++; renderPractice(); } });
+
+// 左右滑动翻题: 左滑下一题, 右滑上一题 (练习和模拟考都适用; 抽屉打开时不翻)
+let swipeX = null, swipeY = null;
+document.addEventListener("touchstart", (e) => {
+  if (!e.changedTouches || !e.changedTouches.length) return;
+  swipeX = e.changedTouches[0].clientX;
+  swipeY = e.changedTouches[0].clientY;
+}, { passive: true });
+document.addEventListener("touchend", (e) => {
+  if (swipeX === null || !e.changedTouches || !e.changedTouches.length) return;
+  const dx = e.changedTouches[0].clientX - swipeX;
+  const dy = e.changedTouches[0].clientY - swipeY;
+  swipeX = null; swipeY = null;
+  if (Math.abs(dx) < 60 || Math.abs(dx) <= Math.abs(dy)) return;
+  if ($("drawer").classList.contains("open")) return;
+  if (mode === "exam") {
+    if (!exam || $("viewExam").classList.contains("hidden")) return;
+    if (autoNextTimer) { clearTimeout(autoNextTimer); autoNextTimer = null; }
+    if (dx < 0 && exam.pos < 49) { exam.pos++; renderExamQ(); renderExamGrid(); }
+    if (dx > 0 && exam.pos > 0) { exam.pos--; renderExamQ(); renderExamGrid(); }
+  } else {
+    if ($("viewPractice").classList.contains("hidden") || !order.length) return;
+    if (dx < 0 && pos < order.length - 1) { pos++; renderPractice(); }
+    if (dx > 0 && pos > 0) { pos--; renderPractice(); }
+  }
+}, { passive: true });
 let jumpBuiltFor = "";
 function syncJumpSelect() {
   const btn = $("jumpBtn"), panel = $("jumpPanel"), grid = $("jumpGrid");
@@ -604,8 +645,19 @@ $("btnMarkUndone").addEventListener("click", () => {
   renderPractice();
 });
 
+// 左侧抽屉: 点左上角 ☰ 打开/关闭, 点遮罩关闭, 点模式按钮后自动收起
+function setDrawer(open) {
+  $("drawer").classList.toggle("open", open);
+  $("drawerOverlay").classList.toggle("hidden", !open);
+  $("btnDrawer").textContent = open ? "×" : "☰";
+}
+$("btnDrawer").addEventListener("click", () => {
+  setDrawer(!$("drawer").classList.contains("open"));
+});
+$("drawerOverlay").addEventListener("click", () => setDrawer(false));
+
 document.querySelectorAll("#modeBar .mode-btn").forEach((b) => {
-  b.addEventListener("click", () => setMode(b.dataset.mode));
+  b.addEventListener("click", () => { setDrawer(false); setMode(b.dataset.mode); });
 });
 
 /* ---------- 模拟考试 ---------- */
