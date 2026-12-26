@@ -163,7 +163,7 @@
   <!-- 模拟考试: 开始页 -->
   <section class="card hidden" id="viewExamStart">
     <h2 style="margin:0 0 8px;font-size:18px">模拟考试</h2>
-    <p style="color:#555;margin:6px 0">50 道题：单选 40 道 ＋ 多选 10 道，前 40 道单选、后 10 道多选，每题 2 分，满分 100 分，90 分及格，限时 45 分钟。时间到自动交卷。</p>
+    <p style="color:#555;margin:6px 0">50 道题：判断 10 道 ＋ 单选 30 道 ＋ 多选 10 道，前 10 道判断、中间 30 道单选、后 10 道多选，每题 2 分，满分 100 分，90 分及格，限时 45 分钟。时间到自动交卷。</p>
     <p style="color:#888;font-size:14px;margin:6px 0" id="examPoolNote"></p>
     <div class="navrow"><button class="primary" id="btnStartExam">开始考试</button></div>
   </section>
@@ -662,25 +662,26 @@ document.querySelectorAll("#modeBar .mode-btn").forEach((b) => {
 
 /* ---------- 模拟考试 ---------- */
 function sampleExam() {
-  // 模拟考：前 40 道单选 + 后 10 道多选，顺序固定不打乱；先从高频题库里抽，不够用全库补
+  // 模拟考：真考结构，判断 10 道 + 单选 30 道 + 多选 10 道，顺序固定不打乱；先从高频题库里抽，不够用全库补
   const pool = (typeof HIGHFREQ !== "undefined" && HIGHFREQ.length)
     ? HIGHFREQ.map(idxById).filter((i) => i >= 0)
     : QUESTIONS.map((_, i) => i);
-  const byType = { single: [], multi: [] };
+  const byType = { judge: [], single: [], multi: [] };
   pool.forEach((i) => { const q = QUESTIONS[i]; if (byType[q.type]) byType[q.type].push(i); });
-  const allByType = { single: [], multi: [] };
+  const allByType = { judge: [], single: [], multi: [] };
   QUESTIONS.forEach((q, i) => { if (allByType[q.type]) allByType[q.type].push(i); });
-  const singles = shuffle(byType.single).slice(0, 40);
-  const multis = shuffle(byType.multi).slice(0, 10);
-  if (singles.length < 40) {
-    const extra = shuffle(allByType.single.filter((i) => singles.indexOf(i) < 0));
-    singles.push(...extra.slice(0, 40 - singles.length));
+  function draw(type, n) {
+    const got = shuffle(byType[type]).slice(0, n);
+    if (got.length < n) {
+      const extra = shuffle(allByType[type].filter((i) => got.indexOf(i) < 0));
+      got.push(...extra.slice(0, n - got.length));
+    }
+    return got;
   }
-  if (multis.length < 10) {
-    const extra = shuffle(allByType.multi.filter((i) => multis.indexOf(i) < 0));
-    multis.push(...extra.slice(0, 10 - multis.length));
-  }
-  let list = singles.concat(multis);
+  const judges = draw("judge", 10);
+  const singles = draw("single", 30);
+  const multis = draw("multi", 10);
+  let list = judges.concat(singles, multis);
   if (list.length < 50) {
     const rest = shuffle(QUESTIONS.map((_, i) => i).filter((i) => list.indexOf(i) < 0));
     list = list.concat(rest.slice(0, 50 - list.length));
