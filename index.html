@@ -223,6 +223,7 @@ let curAnswered = false;   // 当前题是否已作答(练习模式)
 let multiSel = new Set();  // 多选题当前勾选
 let autoNextTimer = null;  // 答对自动跳下一题的定时器
 let exam = null;           // {list:[下标], answers:{pos: string|array}, left:秒, timerId}
+let wrongRedo = {};        // 错题本本轮重练记录: 题 id -> 本轮是否答对 (只在错题本模式里用, 不存 localStorage)
 
 function qById(id) { return QUESTIONS.find((q) => q.id === id); }
 function idxById(id) { return QUESTIONS.findIndex((q) => q.id === id); }
@@ -290,6 +291,10 @@ function setMode(m) {
       (QUESTIONS.length >= 50 ? "，可正常组卷。" : "，不足 50 道无法组卷，请先填入完整题库。");
     $("btnStartExam").disabled = QUESTIONS.length < 50;
     return;
+  }
+  if (m === "wrong") {
+    // 进错题本 = 新一轮重练: 本轮记录清零, 每道题都按“未做”重新做
+    wrongRedo = {};
   }
   order = buildOrder(m);
   pos = 0;
@@ -389,6 +394,9 @@ function renderPractice() {
   if (mode === "highfreq") {
     $("qBadge").textContent += " · 高频";
   }
+  if (mode === "wrong") {
+    $("qBadge").textContent += " · 错题重练";
+  }
   $("qBadge").className = "badge " + (q.type === "judge" ? "judge" : q.type === "multi" ? "multi" : "");
   $("qStem").textContent = q.question;
   const img = $("qImg");
@@ -409,7 +417,9 @@ function renderPractice() {
     finishPractice(q, checkAnswer(q, i), i);
   }, false);
   // 已做过的题: 恢复上次选的答案, 保持“已做”状态
-  const savedAns = store.answers ? store.answers[q.id] : undefined;
+  // 错题本除外: 进错题本就是重练, 每道题都按“未做”重新做, 不恢复上次的错答案
+  const savedAns = (mode === "wrong") ? undefined
+    : (store.answers ? store.answers[q.id] : undefined);
   if (savedAns !== undefined) {
     const savedRes = checkAnswer(q, savedAns);
     curAnswered = true;
@@ -454,10 +464,22 @@ function finishPractice(q, res, pickedIdx) {
   fb.innerHTML = feedbackHtml(q, res);
   fb.className = "feedback " + (res.ok ? "ok" : "no");
   $("btnConfirmMulti").classList.add("hidden");
-  $("btnMarkUndone").classList.remove("hidden");
+  // 错题本重练时不显示“设为未做”: 点了它会把题从错题本里删掉, 跟重练的目的正好相反
+  if (mode !== "wrong") $("btnMarkUndone").classList.remove("hidden");
   if (!store.answers) store.answers = {};
   store.answers[q.id] = pickedIdx;
-  recordPractice(q, res.ok);
+  if (mode === "wrong") {
+    // 错题本重练: 只记本轮对错, 不重复计入“已做题数/正确率”
+    // (否则同一道错题重练几次, 已做题数就虚涨几次)
+    wrongRedo[q.id] = res.ok;
+    const wi = store.wrong.indexOf(q.id);
+    if (res.ok && wi >= 0) store.wrong.splice(wi, 1); // 练对了就从错题本移除
+    saveStore();
+    renderStats();
+    syncJumpSelect();
+  } else {
+    recordPractice(q, res.ok);
+  }
   if (res.ok && mode !== "wrong") {
     // 答对了, 0.8 秒后自动跳到下一题 (错题本除外: 答对后错题会被移除并自动刷新)
     if (autoNextTimer) clearTimeout(autoNextTimer);
@@ -521,9 +543,15 @@ function syncJumpSelect() {
     jumpBuiltFor = key;
   }
   // 颜色: 已做答对绿 / 已做答错红 / 未做白; 当前题蓝框
+  // 错题本除外: 按本轮重练的对错上色, 没练过的都是白(未做), 不按旧答案上色
   const cells = grid.children;
   for (let i = 0; i < order.length; i++) {
     const q = QUESTIONS[order[i]];
+    if (mode === "wrong") {
+      const r = wrongRedo[q.id];
+      cells[i].className = "jump-cell" + (r === true ? " ok" : r === false ? " no" : "") + (i === pos ? " current" : "");
+      continue;
+    }
     const done = store.answers && store.answers[q.id] !== undefined;
     const wrong = done && store.wrong.indexOf(q.id) >= 0;
     cells[i].className = "jump-cell" + (wrong ? " no" : done ? " ok" : "") + (i === pos ? " current" : "");
