@@ -138,6 +138,7 @@
       <div style="margin-top:6px">
         <button class="linkbtn" id="btnPeek">直接看答案</button>
         <button class="linkbtn hidden" id="btnMarkUndone">重做本题</button>
+        <button class="linkbtn hidden" id="btnRemoveWrong">已掌握，移出本题</button>
         <span id="qChapter" style="float:right;color:#aaa;font-size:13px"></span>
       </div>
     </div>
@@ -230,6 +231,23 @@ function loadStore() {
 }
 function saveStore() { try { localStorage.setItem(LS_KEY, JSON.stringify(store)); } catch (e) {} }
 let store = loadStore();
+
+// 一次性恢复：把“上次答错了、却不在错题本里”的题加回来（用户 2026-12-27 定：只增加、不删除现有错题）
+// 注意：之前“先做错、后来做对被移出”的题无法恢复——本页只存每道题最后一次的答案，
+// 一旦做对，最后一次答案就是对的，找不出它曾经错过。所以这次恢复只能找回“最后一次是错的却不在本里”的题。
+(function restoreWrongMissing() {
+  if (!store.answers) return;
+  let added = 0;
+  Object.keys(store.answers).forEach((id) => {
+    try {
+      if (store.wrong.indexOf(id) >= 0) return;
+      const q = qById(id);
+      if (!q) return;
+      if (!checkAnswer(q, store.answers[id]).ok) { store.wrong.push(id); added += 1; }
+    } catch (e) {}
+  });
+  if (added > 0) saveStore();
+})();
 
 let mode = "seq";
 let order = [];      // 当前练习列表: QUESTIONS 下标数组
@@ -375,7 +393,7 @@ function recordPractice(q, ok) {
   if (ok) store.correct += 1;
   const wi = store.wrong.indexOf(q.id);
   if (!ok && wi < 0) store.wrong.push(q.id);
-  if (ok && wi >= 0) store.wrong.splice(wi, 1); // 练对了就从错题本移除
+  // 答对了也不从错题本移除（用户 2026-12-27 定：这次做对下次未必对，留在错题本里反复练；想移出用错题本里的“已掌握，移出本题”手动移）
   saveStore();
   renderStats();
 }
@@ -481,36 +499,27 @@ function finishPractice(q, res, pickedIdx) {
   $("btnConfirmMulti").classList.add("hidden");
   // 错题本重练时不显示“设为未做”: 点了它会把题从错题本里删掉, 跟重练的目的正好相反
   if (mode !== "wrong") $("btnMarkUndone").classList.remove("hidden");
+  $("btnRemoveWrong").classList.toggle("hidden", mode !== "wrong");
   if (!store.answers) store.answers = {};
   store.answers[q.id] = pickedIdx;
   if (mode === "wrong") {
     // 错题本重练: 只记本轮对错, 不重复计入“已做题数/正确率”
     // (否则同一道错题重练几次, 已做题数就虚涨几次)
+    // 答对了也不从错题本移除（用户 2026-12-27 定），只记本轮对错
     wrongRedo[q.id] = res.ok;
-    const wi = store.wrong.indexOf(q.id);
-    if (res.ok && wi >= 0) store.wrong.splice(wi, 1); // 练对了就从错题本移除
     saveStore();
     renderStats();
     syncJumpSelect();
   } else {
     recordPractice(q, res.ok);
   }
-  if (res.ok && mode !== "wrong") {
-    // 答对了, 0.2 秒后自动跳到下一题 (错题本除外: 答对后错题会被移除并自动刷新)
+  if (res.ok) {
+    // 答对了, 0.2 秒后自动跳到下一题（错题本也一样：答对不再移出，照常往下一题）
     if (autoNextTimer) clearTimeout(autoNextTimer);
     autoNextTimer = setTimeout(() => {
       autoNextTimer = null;
       if (pos < order.length - 1) { pos++; renderPractice(); }
     }, 200);
-  }
-  if (mode === "wrong" && res.ok) {
-    // 练对移除后, 当前题已不在错题本: 刷新列表, 停在同一位置
-    setTimeout(() => {
-      order = buildOrder("wrong");
-      if (pos >= order.length) pos = Math.max(0, order.length - 1);
-      renderStats();
-      renderPractice();
-    }, 600);
   }
 }
 
@@ -642,6 +651,20 @@ $("btnMarkUndone").addEventListener("click", () => {
     order = buildOrder("wrong");
     if (pos >= order.length) pos = Math.max(0, order.length - 1);
   }
+  renderPractice();
+});
+
+$("btnRemoveWrong").addEventListener("click", () => {
+  if (!order.length || mode !== "wrong") return;
+  const q = QUESTIONS[order[pos]];
+  const wi = store.wrong.indexOf(q.id);
+  if (wi < 0) return;
+  if (!confirm("确定把这道题移出错题本吗？以后它就不再出现在错题本里了。")) return;
+  store.wrong.splice(wi, 1);
+  saveStore();
+  renderStats();
+  order = buildOrder("wrong");
+  if (pos >= order.length) pos = Math.max(0, order.length - 1);
   renderPractice();
 });
 
