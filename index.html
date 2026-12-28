@@ -249,6 +249,34 @@ let store = loadStore();
   if (added > 0) saveStore();
 })();
 
+// ?import=jisu-1,jisu-2：把链接里的题加进错题本（2026-12-28 机房错题导入）
+// 只增加、不删除；id 不在题库里跳过；已在错题本里的不重复加；重复打开链接不会重复加。
+// 加进来的题按错题本规矩重练：进错题本每道题按“未做”重新做（不恢复上次答案），答对不自动移出。
+var importResult = null;
+(function importWrongFromUrl() {
+  try {
+    if (typeof window === "undefined" || !window.location) return;
+    var search = window.location.search || "";
+    var raw = null;
+    if (typeof URLSearchParams !== "undefined") {
+      raw = new URLSearchParams(search).get("import");
+    } else {
+      var mm = /(?:^|&)import=([^&]*)/.exec(search.replace(/^\?/, ""));
+      raw = mm ? decodeURIComponent(mm[1]) : null;
+    }
+    if (!raw) return;
+    var ids = raw.split(",").map(function (s) { return s.trim(); }).filter(function (s) { return s; });
+    var added = 0, skipped = 0;
+    ids.forEach(function (id) {
+      if (!qById(id)) { skipped += 1; return; }
+      if (store.wrong.indexOf(id) >= 0) { skipped += 1; return; }
+      store.wrong.push(id); added += 1;
+    });
+    if (added > 0) saveStore();
+    importResult = { added: added, skipped: skipped, total: ids.length };
+  } catch (e) { importResult = null; }
+})();
+
 let mode = "seq";
 let order = [];      // 当前练习列表: QUESTIONS 下标数组
 let pos = 0;
@@ -895,6 +923,8 @@ $("btnExamToWrong").addEventListener("click", () => setMode("wrong"));
 /* ---------- 启动: 先回到上次做到那道题 ---------- */
 renderStats();
 (function () {
+  // 刚用 ?import= 加进错题本的题：直接打开错题本，让用户马上开始重练
+  if (importResult && importResult.added > 0) { setMode("wrong"); return; }
   var lm = store.lastMode, lp = store.lastPos;
   if (lm && lm !== "exam" && typeof lp === "number" && QUESTIONS.length) {
     mode = lm;
